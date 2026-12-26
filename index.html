@@ -23,7 +23,7 @@ textarea:focus{border-color:var(--blue)}
 .actions,.cardactions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
 button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;color:white;background:var(--blue);cursor:pointer}
 button.secondary,button.ghost{background:#26344c}
-button:disabled{opacity:.4}
+button:disabled{opacity:.4;cursor:not-allowed}
 .count{color:var(--muted);font-size:13px;margin:14px 2px}
 .card{border:1px solid var(--line);background:#101a2b;border-radius:14px;padding:14px;margin:10px 0}
 .cardtop{display:flex;align-items:center;gap:12px}
@@ -33,7 +33,10 @@ button:disabled{opacity:.4}
 .tag{display:inline-block;font-size:11px;color:#9db9ff;background:#1c3157;padding:5px 8px;border-radius:30px}
 .uid{font:13px ui-monospace,monospace;word-break:break-all;color:#dce7ff;margin:9px 0}
 .name{font-weight:700;margin:7px 0;word-break:break-word}
-.cardactions button{font-size:12px;padding:9px 11px}
+.status{font-size:12px;color:#91a0b8;margin-top:5px}
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid #536782;border-top-color:#75a3ff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.avatar-loading{display:grid;place-items:center}
 .empty{text-align:center;color:var(--muted);padding:25px 10px}
 .foot{text-align:center;color:#71819c;font-size:12px;margin-top:25px}
 </style>
@@ -75,9 +78,7 @@ const count=document.getElementById('count');
 const STORAGE_KEY='facebook_uid_operator_data';
 
 function saveData(){
-try{
-localStorage.setItem(STORAGE_KEY,bulk.value);
-}catch(e){}
+try{localStorage.setItem(STORAGE_KEY,bulk.value)}catch(e){}
 }
 
 function copyText(value,btn){
@@ -88,9 +89,7 @@ setTimeout(()=>btn.textContent=old,1200);
 };
 if(navigator.clipboard&&window.isSecureContext){
 navigator.clipboard.writeText(value).then(done).catch(()=>fallback(value,done));
-}else{
-fallback(value,done);
-}
+}else{fallback(value,done)}
 }
 
 function fallback(value,done){
@@ -98,16 +97,23 @@ const el=document.createElement('textarea');
 el.value=value;
 document.body.appendChild(el);
 el.select();
-try{
-document.execCommand('copy');
-done();
-}catch(e){}
+try{document.execCommand('copy');done()}catch(e){}
 el.remove();
+}
+
+function makeStatus(text,loading=false){
+const el=document.createElement('div');
+el.className='status';
+if(loading){
+const spin=document.createElement('span');
+spin.className='spinner';
+el.append(spin,document.createTextNode(text));
+}else{el.textContent=text}
+return el;
 }
 
 function render(){
 saveData();
-
 const lines=bulk.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 const items=[];
 
@@ -115,10 +121,7 @@ for(const line of lines){
 const i=line.indexOf('|');
 const uid=(i<0?line:line.slice(0,i)).trim();
 const name=i<0?'':line.slice(i+1).trim();
-
-if(/^\d{5,30}$/.test(uid)){
-items.push({uid,name});
-}
+if(/^\d{5,30}$/.test(uid))items.push({uid,name});
 }
 
 results.innerHTML='';
@@ -137,7 +140,7 @@ const top=document.createElement('div');
 top.className='cardtop';
 
 const avatar=document.createElement('img');
-avatar.className='avatar';
+avatar.className='avatar avatar-loading';
 avatar.alt='Facebook profile picture';
 avatar.src='https://graph.facebook.com/'+encodeURIComponent(item.uid)+'/picture?type=large';
 
@@ -145,8 +148,13 @@ const fallbackAvatar=document.createElement('div');
 fallbackAvatar.className='avatar avatar-fallback';
 fallbackAvatar.textContent='UID';
 
+const imageStatus=makeStatus('ছবি লোড হচ্ছে...',true);
+avatar.onload=()=>{
+imageStatus.textContent='ছবি লোড হয়েছে';
+};
 avatar.onerror=()=>{
-avatar.replaceWith(fallbackAvatar);
+if(avatar.isConnected)avatar.replaceWith(fallbackAvatar);
+imageStatus.textContent='ছবি পাওয়া যায়নি';
 };
 
 const info=document.createElement('div');
@@ -159,7 +167,7 @@ const tag=document.createElement('div');
 tag.className='tag';
 tag.textContent='Facebook profile';
 
-info.append(title,tag);
+info.append(title,tag,imageStatus);
 top.append(avatar,info);
 
 const uid=document.createElement('div');
@@ -168,7 +176,11 @@ uid.textContent=item.uid;
 
 const name=document.createElement('div');
 name.className='name';
-name.textContent=item.name||'নাম দেওয়া হয়নি';
+name.textContent=item.name||'নাম পাওয়া যায়নি';
+
+const nameStatus=makeStatus(
+item.name?'আপনার দেওয়া নাম':'API থেকে নাম পাওয়া যায়নি'
+);
 
 const actions=document.createElement('div');
 actions.className='cardactions';
@@ -191,7 +203,7 @@ window.open('https://www.facebook.com/'+encodeURIComponent(item.uid),'_blank','n
 };
 
 actions.append(cu,cn,link);
-card.append(top,uid,name,actions);
+card.append(top,uid,name,nameStatus,actions);
 results.append(card);
 });
 }
